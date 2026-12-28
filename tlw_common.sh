@@ -12,6 +12,8 @@
 PKG_GLOBAL="jp.goodsmile.touhoulostwordglobal_android"
 PKG_JP="jp.goodsmile.touhoulostword_android"
 PKG_CN="com.gg.touhoulw"
+# Fan-translation build (小神杨子): the package name has a "0" instead of "a"
+PKG_GLOBAL_FAN="jp.goodsmile.touhoulostwordglobal_andr0id"
 
 # ---------- find game package ----------
 # Priority:
@@ -19,8 +21,17 @@ PKG_CN="com.gg.touhoulw"
 #      installed side by side; picking the installed-but-idle one is wrong)
 #   2. otherwise the usual install order Global > JP > CN
 detect_pkg() {
+  # 0. explicit override (set by the menu "F" option for the fan translation)
+  if [ -f /data/local/tmp/tlw_pkg_override.txt ]; then
+    _ov=$(cat /data/local/tmp/tlw_pkg_override.txt 2>/dev/null | tr -d "\r\n ")
+    if [ -n "$_ov" ] && pm path "$_ov" >/dev/null 2>&1; then
+      echo "$_ov"
+      return 0
+    fi
+  fi
+
   # 1. running process wins
-  for p in "$PKG_GLOBAL" "$PKG_JP" "$PKG_CN"; do
+  for p in "$PKG_GLOBAL" "$PKG_GLOBAL_FAN" "$PKG_JP" "$PKG_CN"; do
     if pidof "$p" >/dev/null 2>&1; then
       echo "$p"
       return 0
@@ -28,7 +39,7 @@ detect_pkg() {
   done
 
   # 2. fall back to installed
-  for p in "$PKG_GLOBAL" "$PKG_JP" "$PKG_CN"; do
+  for p in "$PKG_GLOBAL" "$PKG_GLOBAL_FAN" "$PKG_JP" "$PKG_CN"; do
     if pm path "$p" >/dev/null 2>&1; then
       echo "$p"
       return 0
@@ -43,6 +54,7 @@ detect_server() {
     "$PKG_GLOBAL") echo "Global" ;;
     "$PKG_JP")     echo "JP" ;;
     "$PKG_CN")     echo "CN" ;;
+    "$PKG_GLOBAL_FAN") echo "Global-Fan" ;;
     *)             echo "Unknown" ;;
   esac
 }
@@ -143,6 +155,9 @@ fps_offset_for() {
   case "$KEY" in
     # Global
     jp.goodsmile.touhoulostwordglobal_android:1.57.0) echo "0x199cc54" ;;
+    jp.goodsmile.touhoulostwordglobal_android:1.59.0) echo "0x199cc54" ;;
+    # Global fan translation (小神杨子)
+    jp.goodsmile.touhoulostwordglobal_andr0id:1.59.0)  echo "0x199cc54" ;;
     # JP
     jp.goodsmile.touhoulostword_android:1.71.1)       echo "0x199cc54" ;;
     *) echo "" ;;
@@ -152,6 +167,23 @@ fps_offset_for() {
 # legacy name kept for compatibility
 fps_offset_for_version() {
   fps_offset_for "$PKG_CURRENT" "$1"
+}
+
+# ---------- known Time.timeScale offset table ----------
+# Time.timeScale is a float static (default 1.0f). Same Unity build as
+# targetFrameRate, so the offsets track together.
+speed_offset_for() {
+  KEY="$1:$2"
+  case "$KEY" in
+    # Global
+    jp.goodsmile.touhoulostwordglobal_android:1.57.0) echo "0x19d2880" ;;
+    jp.goodsmile.touhoulostwordglobal_android:1.59.0) echo "0x19d2880" ;;
+    # Global fan translation (小神杨子)
+    jp.goodsmile.touhoulostwordglobal_andr0id:1.59.0)  echo "0x19d2880" ;;
+    # JP
+    jp.goodsmile.touhoulostword_android:1.71.1)       echo "0x19d2880" ;;
+    *) echo "" ;;
+  esac
 }
 
 # ---------- root mode ----------

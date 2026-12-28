@@ -16,7 +16,7 @@
 | 模拟器 | MuMu 12 / MuMu 15 / 雷电 14（其他未测试） |
 | 系统 | Android 8.0+ |
 | root | **必须**。模拟器设置里开启 |
-| 游戏 | 国际服 `jp.goodsmile.touhoulostwordglobal_android`<br>日服 `jp.goodsmile.touhoulostword_android`<br>国服 `com.gg.touhoulw` |
+| 游戏 | 国际服 `jp.goodsmile.touhoulostwordglobal_android`<br>日服 `jp.goodsmile.touhoulostword_android`<br>国服 `com.gg.touhoulw`<br>小神杨子汉化版 `jp.goodsmile.touhoulostwordglobal_andr0id` |
 | adb | 放在 bat 同级 `adb\adb.exe`，或已在 PATH |
 | Python 3 | **不需要**（偏移探测用 PowerShell + 内联 C#） |
 
@@ -126,8 +126,7 @@ get_targetFrameRate:          set_targetFrameRate:
 
 | 游戏版本 | 偏移 |
 |---|---|
-| 1.57.0（国际服） | `0x199cc54` |
-| 1.71.1（日服） | `0x199cc54` |
+| 1.57.0 | `0x199cc54` |
 
 版本变了工具会自动探测，不用手动改。
 
@@ -141,6 +140,50 @@ get_targetFrameRate:          set_targetFrameRate:
 
 ---
 
+---
+
+# 二点五、游戏速度（⚠️ 风险功能）
+
+> **只建议刷初始号时使用，不推荐日常游玩使用。**
+>
+> 改的是 `Time.timeScale`，会让游戏内**所有**计时和动画一起变快/变慢。
+> 可能影响任务、活动判定，或触发账号检查。
+> 日常游玩请保持 x1.0。
+
+## 用法
+
+主菜单按 `S`：
+
+```
+  1. x1.0   Normal / 正常
+  2. x2.0   Double / 双倍
+  3. x3.0   Triple / 三倍
+  4. x0.5   Half / 半速
+  5. Custom / 自定义
+```
+
+设完会自动启动速度守护（`G`），游戏重启后自动补回。
+
+## 原理
+
+`Time.timeScale` 不是普通静态变量，是 `TimeManager` 对象的成员，
+需要两次间接寻址：
+
+```
+slot  = libunity_base + 0x19d2880   (指针数组第 7 项)
+ptr   = *(slot)                     (TimeManager*)
+value = *(ptr + 0x1ac)              (Time.timeScale, float)
+```
+
+偏移由 `tlw_elf_scan_ts.ps1` 自动探测：找 `LDR s0,[x0,#0x1ac]` 的 getter，
+顺着 `BL` 找到 `get_TimeManager`，解码 `MOV w0,#7` 和数组访问指令。
+
+## 注意事项
+
+1. **只建议刷初始号时用** —— 日常游玩不推荐
+2. 设 0 会让游戏完全冻结（时间停止），需重启游戏恢复
+3. 建议不超过 x2.0，再快可能让游戏逻辑出错
+4. 和帧率解锁互不影响，可以同时开
 # 三、文件说明
 
 | 文件 | 作用 |
@@ -150,12 +193,13 @@ get_targetFrameRate:          set_targetFrameRate:
 | `tlw_reroll.sh` | 刷号：check / prep / start / restore / status / stop |
 | `tlw_guard_loop.sh` | 后台守护，2 秒检测，自动回填 |
 | `tlw_fps.sh` | 帧率：自动探测偏移 + 写入 |
-| `tlw_elf_scan.ps1` | ELF 解析器（PowerShell + 内联 C#），从 libunity.so 定位偏移 |
+| `tlw_speed.sh` | 游戏速度：Time.timeScale 读写 |
+| `tlw_elf_scan.py` | ELF 解析器，从 libunity.so 定位偏移 |
 
 ## 命令行用法（不用 bat）
 
 ```bash
-adb push tlw_*.sh tlw_elf_scan.ps1 /data/local/tmp/
+adb push tlw_*.sh tlw_elf_scan.py /data/local/tmp/
 adb shell chmod 755 /data/local/tmp/tlw_*.sh
 
 adb shell su -c "sh /data/local/tmp/tlw_reroll.sh check"    # 自检
@@ -203,28 +247,10 @@ adb shell su -c "sh /data/local/tmp/tlw_fps.sh 0"           # 还原帧率
 
 # 五、免责
 
+- **游戏速度功能（Time.timeScale）是风险功能**，只建议刷初始号时使用，不推荐日常游玩
+- 改速度会影响所有计时和动画，可能影响任务/活动判定，或触发账号检查
+
 - 工具只读写本机内存和缓存文件，不修改 APK，不联网
 - 刷初始号属于利用游戏机制，是否影响账号由游戏厂商判定
 - 帧率解锁修改的是运行时内存，游戏更新后需重新适配
 - 请自行评估使用风险
-
----
-
-# 六、仓库说明
-
-本仓库包含两个版本的工具：
-
-- **PC 端（本目录）**：bat + adb + root，解压即用
-- 后续的内置悬浮窗版本（Android 端）见其他仓库
-
-## 目录
-
-```
-归言录工具.bat        主菜单
-adb\                  内置 adb（免装 SDK）
-tlw_*.sh              设备端脚本
-tlw_elf_scan.ps1      偏移探测
-tlw_multi.ps1         多设备管理
-README.md             本文件
-使用说明.txt           给普通用户的详细说明（GBK 编码，记事本友好）
-```

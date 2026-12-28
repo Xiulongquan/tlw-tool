@@ -1,7 +1,7 @@
 @echo off
 setlocal enabledelayedexpansion
 chcp 936 >nul
-title Touhou LostWord Tool v2.4
+title Touhou LostWord Tool v2.6
 
 set DIR=%~dp0
 REM strip trailing backslash - %~dp0 always ends with one
@@ -9,9 +9,10 @@ if "%DIR:~-1%"=="\" set DIR=%DIR:~0,-1%
 set PKG_INTL=jp.goodsmile.touhoulostwordglobal_android
 set PKG_CN=com.gg.touhoulw
 set PKG_JP=jp.goodsmile.touhoulostword_android
+set PKG_FAN=jp.goodsmile.touhoulostwordglobal_andr0id
 
 echo ==========================================
-echo   Touhou LostWord Tool  v2.4
+echo   Touhou LostWord Tool  v2.6
 echo ==========================================
 echo.
 echo   正在检测模拟器，请耐心等待...
@@ -116,14 +117,22 @@ goto dev_done
 
 :dev_done
 
-REM ===== find game (Global / JP / CN) =====
+REM ===== find game (Global / Fan / JP / CN) =====
 set PKG=
 set SERVER=
-"%ADB%" -s %DEV% shell pm path %PKG_INTL% >"%TEMP%\tlw_p.txt" 2>nul <nul
-findstr /c:"package:" "%TEMP%\tlw_p.txt" >nul 2>&1
-if not errorlevel 1 (
-  set PKG=%PKG_INTL%
-  set SERVER=Global
+REM 0. explicit override from the F menu (fan translation build)
+"%ADB%" -s %DEV% shell "cat /data/local/tmp/tlw_pkg_override.txt 2>/dev/null" >"%TEMP%\tlw_ov.txt" 2>nul <nul
+for /f "usebackq delims=" %%o in ("%TEMP%\tlw_ov.txt") do if not defined PKG set PKG=%%o
+if defined PKG (
+  if "%PKG%"=="%PKG_FAN%" set SERVER=Global-Fan
+)
+if not defined PKG (
+  "%ADB%" -s %DEV% shell pm path %PKG_INTL% >"%TEMP%\tlw_p.txt" 2>nul <nul
+  findstr /c:"package:" "%TEMP%\tlw_p.txt" >nul 2>&1
+  if not errorlevel 1 (
+    set PKG=%PKG_INTL%
+    set SERVER=Global
+  )
 )
 if not defined PKG (
   "%ADB%" -s %DEV% shell pm path %PKG_JP% >"%TEMP%\tlw_p.txt" 2>nul <nul
@@ -139,6 +148,14 @@ if not defined PKG (
   if not errorlevel 1 (
     set PKG=%PKG_CN%
     set SERVER=CN
+  )
+)
+if not defined PKG (
+  "%ADB%" -s %DEV% shell pm path %PKG_FAN% >"%TEMP%\tlw_p.txt" 2>nul <nul
+  findstr /c:"package:" "%TEMP%\tlw_p.txt" >nul 2>&1
+  if not errorlevel 1 (
+    set PKG=%PKG_FAN%
+    set SERVER=Global-Fan
   )
 )
 if not defined PKG goto no_game
@@ -187,7 +204,7 @@ if "%ROOTMODE%"=="none" (
 
 REM ===== push =====
 echo [*] pushing scripts...
-for %%F in (tlw_common.sh tlw_reroll.sh tlw_guard_loop.sh tlw_fps.sh tlw_guard.sh tlw_info.sh) do (
+for %%F in (tlw_common.sh tlw_reroll.sh tlw_guard_loop.sh tlw_fps.sh tlw_guard.sh tlw_info.sh tlw_speed.sh tlw_speed_guard.sh) do (
   "%ADB%" -s %DEV% push "%DIR%\%%F" "/data/local/tmp/%%F" >nul 2>&1 <nul
 )
 "%ADB%" -s %DEV% shell chmod 755 /data/local/tmp/tlw_*.sh >nul 2>&1 <nul
@@ -206,6 +223,10 @@ echo   M. 多设备管理 Multi-Device    (自动识别服 auto-detect server)
 echo   8. 重启守护 Restart Guard   (默认已自动开启 auto by default)
 echo   9. 停止帧率守护 Stop FPS Guard
 echo   R. 还原帧率 Restore FPS default
+echo   S. 游戏速度 Game speed          (风险功能, timeScale)
+echo   G. 速度守护 Speed Guard         (游戏重启后自动补回速度)
+echo   T. 停止速度守护 Stop Speed Guard
+echo   F. 小神杨子汉化版 Fan build     (切换识别 Fan translation build)
 echo   D. 仅探测偏移 Detect offset    (诊断 diagnostic)
 echo   0. 退出 Exit
 echo.
@@ -231,6 +252,10 @@ if /i "%CH%"=="M" goto m_multi
 if "%CH%"=="8" goto m_fpsguard
 if "%CH%"=="9" goto m_fpsstop
 if /i "%CH%"=="R" goto m_fps0
+if /i "%CH%"=="S" goto m_speed
+if /i "%CH%"=="G" goto m_speedguard
+if /i "%CH%"=="T" goto m_speedstop
+if /i "%CH%"=="F" goto m_fan
 if /i "%CH%"=="D" goto m_detect
 if "%CH%"=="0" exit /b 0
 goto menu
@@ -445,6 +470,121 @@ echo [+] 守护已启动 guard running - 关卡加载后会自动补回
 if exist "%DIR%\libunity_dump.so" del /q "%DIR%\libunity_dump.so" >nul 2>&1
 goto menu
 
+:m_speedguard
+echo.
+call :rsh "sh /data/local/tmp/tlw_speed_guard.sh start"
+goto menu
+
+:m_speedstop
+echo.
+call :rsh "sh /data/local/tmp/tlw_speed_guard.sh stop"
+goto menu
+:m_speed
+echo.
+echo ==========================================
+echo   Game Speed / 游戏速度 (Time.timeScale)
+echo   [风险功能 RISK FEATURE]
+echo ==========================================
+echo   1. x1.0   Normal / 正常
+echo   2. x2.0   Double / 双倍
+echo   3. x3.0   Triple / 三倍
+echo   4. x0.5   Half / 半速
+echo   5. Custom / 自定义
+echo   0. Back / 返回
+echo ==========================================
+echo   RISK: changing game speed alters every timer and animation.
+echo   Recommended for rerolling only. NOT recommended for normal play.
+echo   It may break quests, events or trigger account checks.
+echo ==========================================
+echo   只建议刷初始时用，日常游玩不推荐。
+echo ==========================================
+set SPDCH=
+set SPDVAL=
+set /p SPDCH=Select: 
+if not defined SPDCH goto menu
+if "%SPDCH%"=="0" goto menu
+if "%SPDCH%"=="1" set SPDVAL=1.0
+if "%SPDCH%"=="2" set SPDVAL=2.0
+if "%SPDCH%"=="3" set SPDVAL=3.0
+if "%SPDCH%"=="4" set SPDVAL=0.5
+if "%SPDCH%"=="5" goto speed_custom
+if not defined SPDVAL goto m_speed
+goto speed_apply
+
+:speed_custom
+echo.
+echo Enter speed multiplier / 输入速度倍率 (0.1 - 10.0)
+set SPDVAL=
+set /p SPDVAL=Speed x: 
+if not defined SPDVAL goto m_speed
+echo %SPDVAL%| findstr /r "^[0-9][0-9]*\.[0-9][0-9]*$ ^[0-9][0-9]*$" >nul
+if errorlevel 1 goto speed_badnum
+goto speed_apply
+
+:speed_badnum
+echo [x] Please enter a number like 1.5 / 请输入数字，如 1.5
+goto speed_custom
+
+:speed_apply
+echo.
+echo [*] Target speed / 目标速度: x%SPDVAL%
+call :get_lib
+if not exist "%DIR%\libunity_dump.so" goto speed_nodetect
+set OFFSET=
+for /f "delims=" %%o in ('powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%DIR%\tlw_elf_scan_ts.ps1" "%DIR%\libunity_dump.so" 2^>nul') do (
+  echo %%o| findstr /r "^0x" >nul && set OFFSET=%%o
+)
+if not defined OFFSET goto speed_nodetect
+echo [+] offset: %OFFSET%
+call :rsh "echo %PKG% %OFFSET% > /data/local/tmp/tlw_speed_offset.txt"
+call :rsh "sh /data/local/tmp/tlw_speed.sh %SPDVAL%"
+REM auto-start speed guard
+echo [*] 自动启动速度守护 auto-starting speed guard...
+call :rsh "sh /data/local/tmp/tlw_speed_guard.sh start %SPDVAL%"
+ping -n 2 127.0.0.1 >nul 2>&1
+echo [+] 速度守护已启动 speed guard running - 游戏重启后会自动补回
+if exist "%DIR%\libunity_dump.so" del /q "%DIR%\libunity_dump.so" >nul 2>&1
+goto menu
+
+:speed_nodetect
+echo [!] Cannot detect speed offset.
+echo     Make sure the game is running, then retry.
+if exist "%DIR%\libunity_dump.so" del /q "%DIR%\libunity_dump.so" >nul 2>&1
+goto menu
+:m_fan
+echo.
+echo ==========================================
+echo   Fan Translation Build / 小神杨子汉化版
+echo ==========================================
+echo   Package: jp.goodsmile.touhoulostwordglobal_andr0id
+echo.
+echo   1. 启用汉化版识别 Use fan build (this session)
+echo   2. 恢复自动识别 Use auto-detect
+echo   0. 返回 Back
+echo ==========================================
+set FCH=
+set /p FCH=Select: 
+if not defined FCH goto menu
+if "%FCH%"=="0" goto menu
+if "%FCH%"=="1" goto fan_on
+if "%FCH%"=="2" goto fan_off
+goto m_fan
+
+:fan_on
+call :rsh "echo %PKG_FAN% > /data/local/tmp/tlw_pkg_override.txt"
+set PKG=%PKG_FAN%
+set SERVER=Global-Fan
+echo.
+echo [+] 已切换为汉化版 / switched to fan build
+echo     package: %PKG_FAN%
+echo     (本次运行生效; 刷号/解帧/速度都会用它)
+goto menu
+
+:fan_off
+call :rsh "rm -f /data/local/tmp/tlw_pkg_override.txt"
+echo.
+echo [+] 已恢复自动识别 / back to auto-detect
+goto menu
 :m_detect
 echo.
 call :get_lib

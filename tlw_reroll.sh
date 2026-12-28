@@ -274,6 +274,17 @@ do_start() {
     ok "guard pid: $!  ($GUARD)"
   fi
 
+  # Speed guard: keep the saved game-speed target alive across the restart
+  # this reroll triggers. The guard re-attaches to the new pid on its own.
+  if [ -f /data/local/tmp/tlw_speed_guard.sh ]; then
+    SAVED_SPEED=""
+    [ -f /data/local/tmp/tlw_speed_target.txt ] && SAVED_SPEED=$(cat /data/local/tmp/tlw_speed_target.txt 2>/dev/null | tr -d "\\r\\n ")
+    if [ -n "$SAVED_SPEED" ]; then
+      sh /data/local/tmp/tlw_speed_guard.sh start "$SAVED_SPEED" >/dev/null 2>&1
+      info "speed guard started (x$SAVED_SPEED)"
+    fi
+  fi
+
   info "launching game"
   am start -n "$PKG/com.google.firebase.MessagingUnityPlayerActivity" >/dev/null 2>&1
 

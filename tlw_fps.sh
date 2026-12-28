@@ -83,7 +83,7 @@ get_offset() {
     return 0
   fi
 
-  err "ver $VER unknown - run the bat on PC to detect offset"
+  err "ver $VER unknown - run the bat on PC to detect offset" >&2
   return 1
 }
 

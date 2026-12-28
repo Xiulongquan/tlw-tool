@@ -171,7 +171,7 @@ foreach ($d in $devices) {
 Write-Host ""
 
 # ---- push scripts and query each device ----
-$scripts = @('tlw_common.sh', 'tlw_fps.sh', 'tlw_guard.sh', 'tlw_info.sh')
+$scripts = @('tlw_common.sh', 'tlw_fps.sh', 'tlw_guard.sh', 'tlw_info.sh', 'tlw_speed.sh', 'tlw_speed_guard.sh')
 $results = @()
 $rootModes = @{}
 
